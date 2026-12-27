@@ -1,5 +1,11 @@
-import asyncio, json, os, random, re, subprocess, datetime, pathlib
+import asyncio, json, os, random, re, subprocess, datetime, pathlib, socket, time
 import requests, edge_tts
+
+# --- Forzar IPv4 (evita timeouts por enrutamiento IPv6 en GitHub Actions) ---
+_old_getaddrinfo = socket.getaddrinfo
+def _ipv4_only(*args, **kwargs):
+    return [r for r in _old_getaddrinfo(*args, **kwargs) if r[0] == socket.AF_INET]
+socket.getaddrinfo = _ipv4_only
 
 # --- Limpieza de secrets (evita InvalidHeader por '\n' al pegarlos en GitHub) ---
 for _k in ("GEMINI_API_KEY", "PIXABAY_API_KEY"):
@@ -26,7 +32,7 @@ def elegir_tema():
         r = requests.get("https://es.wikipedia.org/w/api.php", headers=UA, timeout=30, params={
             "action":"query","prop":"extracts","explaintext":1,"redirects":1,"titles":t,"format":"json"}).json()
         texto = next(iter(r["query"]["pages"].values())).get("extract","")
-        if len(texto) > 1500: return t, texto[:12000]
+        if len(texto) > 1500: return t, texto[:8000]
         print("Tema sin artículo suficiente:", t)
     raise SystemExit("No quedan temas: añade más a temas.txt")
 
@@ -43,10 +49,20 @@ pausa va de 0.2 a 1.5 segundos; usa las largas antes de los giros.
 TEXTO:
 {texto}"""
     r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{MODELO}:generateContent",
-        headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=180,
+        headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=300,
         json={"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"responseMimeType":"application/json"}})
     r.raise_for_status()
     return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+
+def guion_con_reintento(texto, intentos=3):
+    for i in range(intentos):
+        try:
+            return guion(texto)
+        except (requests.exceptions.ReadTimeout, requests.exceptions.ConnectionError) as e:
+            if i == intentos - 1:
+                raise
+            print(f"Timeout/error, reintentando ({i+1}/{intentos})... {e}")
+            time.sleep(15)
 
 async def voz(frases):
     partes = []
@@ -120,7 +136,7 @@ def montar(total, salida):
 def main():
     OUT.mkdir(exist_ok=True); TMP.mkdir(exist_ok=True)
     tema, texto = elegir_tema()
-    g = guion(texto)
+    g = guion_con_reintento(texto)
     frases = g["frases"] + [
         {"texto":"Y lo peor de todo...","pausa":1.5,"clave":"peor"},
         {"texto":"Esta historia es real.","pausa":2.0,"fin":True}]
