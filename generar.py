@@ -15,7 +15,7 @@ for _k in ("GEMINI_API_KEY", "PIXABAY_API_KEY"):
             raise SystemExit(f"{_k} contiene un salto de línea tras strip()")
 
 VOZ = "es-ES-AlvaroNeural"
-MODELO = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+MODELO = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 UA = {"User-Agent": "historias-terror/1.0"}
 OUT, TMP = pathlib.Path("public"), pathlib.Path("tmp")
 
