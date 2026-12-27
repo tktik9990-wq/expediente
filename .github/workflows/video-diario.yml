@@ -1,0 +1,29 @@
+name: video-diario
+on:
+  schedule: [{cron: "0 18 * * *"}]   # 19:00 en España en invierno (hora UTC)
+  workflow_dispatch:
+permissions: {contents: write, pages: write, id-token: write}
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    environment: {name: github-pages, url: "${{ steps.pages.outputs.page_url }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu && pip install edge-tts requests
+      - run: python generar.py
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      - uses: actions/upload-pages-artifact@v4
+        with: {path: public}
+      - id: pages
+        uses: actions/deploy-pages@v4
+      - run: python publicar.py
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BASE_URL: ${{ steps.pages.outputs.page_url }}
+      - run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add usados.txt && git commit -m "tema usado" && git push
