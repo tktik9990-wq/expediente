@@ -20,10 +20,30 @@ jobs:
         with: {path: public}
       - id: pages
         uses: actions/deploy-pages@v4
-      - run: python publicar.py
+      - name: Publicar en TikTok vía Buffer (limpiando secret)
+        run: |
+          python - <<'PY'
+          import os, subprocess, sys
+
+          # Limpia los secrets de posibles \n, \r o espacios al principio/final
+          buffer_key = os.environ["BUFFER_API_KEY_RAW"].strip()
+          base_url   = os.environ["BASE_URL_RAW"].strip()
+
+          env = os.environ.copy()
+          env["BUFFER_API_KEY"] = buffer_key
+          env["BASE_URL"] = base_url
+
+          # Comprobación de seguridad: si queda algún caracter de control, aborta
+          if "\n" in buffer_key or "\r" in buffer_key:
+              sys.exit("BUFFER_API_KEY contiene un salto de línea tras strip()")
+
+          sys.exit(subprocess.call([sys.executable, "publicar.py"], env=env))
+          PY
         env:
-          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-          BASE_URL: ${{ steps.pages.outputs.page_url }}
+          BUFFER_API_KEY_RAW: ${{ secrets.BUFFER_API_KEY }}
+          BASE_URL_RAW: ${{ steps.pages.outputs.page_url }}
       - run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add usados.txt && git commit -m "tema usado" && git push
           git config user.name bot && git config user.email bot@users.noreply.github.com
           git add usados.txt && git commit -m "tema usado" && git push
