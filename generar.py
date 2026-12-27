@@ -15,7 +15,7 @@ for _k in ("GEMINI_API_KEY", "PIXABAY_API_KEY"):
             raise SystemExit(f"{_k} contiene un salto de línea tras strip()")
 
 VOZ = "es-ES-AlvaroNeural"
-MODELO = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+MODELO = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
 UA = {"User-Agent": "historias-terror/1.0"}
 OUT, TMP = pathlib.Path("public"), pathlib.Path("tmp")
 
@@ -32,7 +32,7 @@ def elegir_tema():
         r = requests.get("https://es.wikipedia.org/w/api.php", headers=UA, timeout=30, params={
             "action":"query","prop":"extracts","explaintext":1,"redirects":1,"titles":t,"format":"json"}).json()
         texto = next(iter(r["query"]["pages"].values())).get("extract","")
-        if len(texto) > 1500: return t, texto[:8000]
+        if len(texto) > 1500: return t, texto[:5000]
         print("Tema sin artículo suficiente:", t)
     raise SystemExit("No quedan temas: añade más a temas.txt")
 
@@ -54,15 +54,23 @@ TEXTO:
     r.raise_for_status()
     return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
 
-def guion_con_reintento(texto, intentos=3):
+def guion_con_reintento(texto, intentos=5):
     for i in range(intentos):
         try:
             return guion(texto)
+        except requests.exceptions.HTTPError as e:
+            if e.response is not None and e.response.status_code in (429, 500, 502, 503, 504) and i < intentos - 1:
+                wait = min(2 ** i + random.uniform(0, 1), 30)
+                print(f"HTTP {e.response.status_code}, reintentando en {wait:.1f}s ({i+1}/{intentos})...")
+                time.sleep(wait)
+            else:
+                raise
         except (requests.exceptions.ReadTimeout, requests.exceptions.ConnectionError) as e:
             if i == intentos - 1:
                 raise
-            print(f"Timeout/error, reintentando ({i+1}/{intentos})... {e}")
-            time.sleep(15)
+            wait = min(2 ** i + random.uniform(0, 1), 30)
+            print(f"Error de red, reintentando en {wait:.1f}s ({i+1}/{intentos})... {e}")
+            time.sleep(wait)
 
 async def voz(frases):
     partes = []
