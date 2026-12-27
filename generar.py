@@ -1,6 +1,13 @@
 import asyncio, json, os, random, re, subprocess, datetime, pathlib
 import requests, edge_tts
 
+# --- Limpieza de secrets (evita InvalidHeader por '\n' al pegarlos en GitHub) ---
+for _k in ("GEMINI_API_KEY", "PIXABAY_API_KEY"):
+    if _k in os.environ:
+        os.environ[_k] = os.environ[_k].strip()
+        if "\n" in os.environ[_k] or "\r" in os.environ[_k]:
+            raise SystemExit(f"{_k} contiene un salto de línea tras strip()")
+
 VOZ = "es-ES-AlvaroNeural"
 MODELO = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
 UA = {"User-Agent": "historias-terror/1.0"}
