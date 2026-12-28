@@ -21,16 +21,25 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: {ref: "${{ github.ref_name }}"}
-      - name: Preparar Morfeo
+      - name: Preparar Morfeo (solo instala la primera vez)
         run: |
-          py -3.12 -m pip install requests || exit /b 1
-          if exist canal rmdir /s /q canal
-          call npx --yes morfeo@7.6.2 nuevo canal || exit /b 1
-          cd canal
-          call npm install morfeo@7.6.2 || exit /b 1
-          call npx morfeo instalar --whisper || exit /b 1
+          py -3.12 -m pip install -q requests || exit /b 1
+          if not exist "%USERPROFILE%\expediente\canal\node_modules\morfeo" (
+            if not exist "%USERPROFILE%\expediente" mkdir "%USERPROFILE%\expediente"
+            cd /d "%USERPROFILE%\expediente"
+            if exist canal rmdir /s /q canal
+            call npx --yes morfeo@7.6.2 nuevo canal
+            cd canal
+            call npm install morfeo@7.6.2
+            call npx morfeo instalar --whisper
+          )
+          if not exist "%USERPROFILE%\expediente\canal\node_modules\morfeo" exit /b 1
+          if exist "%USERPROFILE%\expediente\canal\salida" rmdir /s /q "%USERPROFILE%\expediente\canal\salida"
+          if exist public rmdir /s /q public
       - name: Generar el vídeo
-        run: py -3.12 generar.py
+        run: |
+          set "CANAL=%USERPROFILE%\expediente\canal"
+          py -3.12 generar.py
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - uses: actions/upload-artifact@v4
