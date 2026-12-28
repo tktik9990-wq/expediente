@@ -9,47 +9,58 @@ on:
         type: boolean
         default: true
 permissions: {contents: write, pages: write, id-token: write}
+concurrency: {group: video-diario, cancel-in-progress: false}
 jobs:
-  video:
-    runs-on: ubuntu-latest
+  render:            # en tu PC, con la tarjeta gráfica
+    runs-on: [self-hosted, windows]
     timeout-minutes: 120
-    environment: {name: github-pages, url: "${{ steps.pages.outputs.page_url }}"}
+    defaults:
+      run: {shell: cmd}
+    env:
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
-      - uses: actions/setup-node@v5
-        with: {node-version: "22"}
-      - name: Permitir que arranque Chrome
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Instalar Morfeo
+        with: {ref: "${{ github.ref_name }}"}
+      - name: Preparar Morfeo
         run: |
-          pip install requests
-          npx --yes morfeo@7.6.2 nuevo canal
+          py -3.12 -m pip install requests || exit /b 1
+          if exist canal rmdir /s /q canal
+          call npx --yes morfeo@7.6.2 nuevo canal || exit /b 1
           cd canal
-          npm install
-          npm install morfeo@7.6.2
-          npx morfeo instalar --whisper < /dev/null
+          call npm install morfeo@7.6.2 || exit /b 1
+          call npx morfeo instalar --whisper || exit /b 1
       - name: Generar el vídeo
-        run: python generar.py
+        run: py -3.12 generar.py
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - uses: actions/upload-artifact@v4
-        with: {name: video, path: public}
-      - if: github.event_name == 'schedule' || inputs.publicar
-        uses: actions/upload-pages-artifact@v4
+        with:
+          name: video
+          path: |
+            public/
+            meta.json
+            usados.txt
+
+  publicar:          # en GitHub
+    needs: render
+    if: github.event_name == 'schedule' || inputs.publicar
+    runs-on: ubuntu-latest
+    environment: {name: github-pages, url: "${{ steps.pages.outputs.page_url }}"}
+    steps:
+      - uses: actions/checkout@v5
+        with: {ref: "${{ github.ref_name }}"}
+      - uses: actions/download-artifact@v5
+        with: {name: video, path: .}
+      - uses: actions/upload-pages-artifact@v4
         with: {path: public}
-      - if: github.event_name == 'schedule' || inputs.publicar
-        id: pages
+      - id: pages
         uses: actions/deploy-pages@v4
       - name: Publicar en TikTok vía Buffer
-        if: github.event_name == 'schedule' || inputs.publicar
-        run: python publicar.py
+        run: pip install requests && python publicar.py
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           BASE_URL: ${{ steps.pages.outputs.page_url }}
       - name: Guardar tema usado
-        if: github.event_name == 'schedule' || inputs.publicar
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
           git add usados.txt
