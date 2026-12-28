@@ -1,53 +1,55 @@
 name: video-diario
 on:
-  schedule: [{cron: "0 18 * * *"}]   # 19:00 en España en invierno (hora UTC)
+  # Cuando una prueba salga bien, quita los "#" de las dos líneas siguientes:
+  # schedule:
+  #   - cron: "0 18 * * *"   # 19:00 en España en invierno
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Subir a TikTok"
+        type: boolean
+        default: false
 permissions: {contents: write, pages: write, id-token: write}
 jobs:
   video:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     environment: {name: github-pages, url: "${{ steps.pages.outputs.page_url }}"}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu && pip install edge-tts requests
-      - run: python generar.py
+      - uses: actions/setup-node@v5
+        with: {node-version: "22"}
+      - name: Instalar Morfeo
+        run: |
+          pip install requests
+          npx --yes morfeo@7.6.2 nuevo canal
+          cd canal
+          npm install
+          npm install morfeo@7.6.2
+          npx morfeo instalar --whisper < /dev/null
+      - name: Generar el vídeo
+        run: python generar.py
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-artifact@v4
+        with: {name: video, path: public}
+      - if: github.event_name == 'schedule' || inputs.publicar
+        uses: actions/upload-pages-artifact@v4
         with: {path: public}
-      - id: pages
+      - if: github.event_name == 'schedule' || inputs.publicar
+        id: pages
         uses: actions/deploy-pages@v4
-      - name: Publicar en TikTok vía Buffer (limpiando secret)
-        run: |
-          python - <<'PY'
-          import os, subprocess, sys
-
-          # Limpia los secrets de posibles \n, \r o espacios al principio/final
-          buffer_key = os.environ["BUFFER_API_KEY_RAW"].strip()
-          base_url   = os.environ["BASE_URL_RAW"].strip()
-
-          env = os.environ.copy()
-          env["BUFFER_API_KEY"] = buffer_key
-          env["BASE_URL"] = base_url
-
-          # Comprobación de seguridad: si queda algún caracter de control, aborta
-          if "\n" in buffer_key or "\r" in buffer_key:
-              sys.exit("BUFFER_API_KEY contiene un salto de línea tras strip()")
-
-          sys.exit(subprocess.call([sys.executable, "publicar.py"], env=env))
-          PY
+      - name: Publicar en TikTok vía Buffer
+        if: github.event_name == 'schedule' || inputs.publicar
+        run: python publicar.py
         env:
-          BUFFER_API_KEY_RAW: ${{ secrets.BUFFER_API_KEY }}
-          BASE_URL_RAW: ${{ steps.pages.outputs.page_url }}
-      - run: |
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BASE_URL: ${{ steps.pages.outputs.page_url }}
+      - name: Guardar tema usado
+        if: github.event_name == 'schedule' || inputs.publicar
+        run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
           git add usados.txt
-          if git diff --cached --quiet; then
-            echo "Sin cambios en usados.txt, nada que commitear"
-          else
-            git commit -m "tema usado"
-            git push
-          fi
+          git diff --cached --quiet || (git commit -m "tema usado" && git push)
