@@ -7,22 +7,11 @@ socket.getaddrinfo = lambda *a, **k: [r for r in _old(*a, **k) if r[0] == socket
 
 MODELO = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 UA = {"User-Agent": "expediente-abierto/1.0"}
-CANAL, OUT = pathlib.Path("canal"), pathlib.Path("public")
+CANAL, OUT = pathlib.Path(os.getenv("CANAL", "canal")), pathlib.Path("public")
 LUGARES = ["nevado", "montana", "bosque", "oceano", "isla", "playa", "desierto", "rio", "selva",
            "ciudad", "calle", "barrio", "cueva", "mina", "biblioteca", "museo", "templo", "rancho",
            "sala", "oficina-ejecutiva", "casa-abuela-pasillo", "casa-abuela-recamara", "casa-abuela-fachada"]
 CLIMAS = ["lluvia", "nieve", "tormenta", "niebla", "viento"]
-PAISAJE = ["general", "dron", "acercar", "rodear", "cielo"]
-PLANOS = {
-    "calle": ["general", "edificios", "farola", "vitrina"], "barrio": ["general", "calle", "casas", "cielo"],
-    "rancho": ["general", "casa", "ventana", "cielo"], "sala": ["general", "ventana", "lampara"],
-    "biblioteca": ["general", "estantes", "pasillo", "lampara"], "museo": ["general", "cuadros", "pasillo"],
-    "templo": ["general", "columnas", "altar"], "oficina-ejecutiva": ["general", "escritorio", "ventana"],
-    "casa-abuela-pasillo": ["general", "fondo", "puerta-izq", "puerta-der"],
-    "casa-abuela-recamara": ["general", "puerta", "ventana", "espejo"],
-    "casa-abuela-fachada": ["general", "puerta", "ventana", "calle"],
-    "cueva": ["general"], "mina": ["general"],
-}
 
 
 def lineas(nombre):
@@ -50,19 +39,28 @@ def pedir_guion(texto, numero):
     prompt = f"""Eres El Archivero, narrador de la cuenta de TikTok "Expediente Abierto".
 Hablas en español de España, seco y concreto, con ironía fría. Tuteas al espectador.
 Prohibidas las frases hechas ("prepárate", "no vas a creer").
-Escribe el expediente número {numero}: 16 a 22 frases, 60 a 80 segundos.
+Escribe el expediente número {numero}: 12 a 16 frases, 45 a 60 segundos. Cada frase, máximo 12 palabras.
 Usa SOLO hechos del texto. No inventes nombres, fechas ni diálogos. Si algo es teoría o leyenda, dilo.
 Solo sucesos reales documentados. Si el tema es ficción o una leyenda sin hecho real, pon "real": false.
 Sin gore y con respeto a las víctimas. La primera frase dura menos de 10 palabras y es el detalle
 más impactante y concreto: tiene que frenar a quien está pasando vídeos. Cuéntalo como el tráiler
 de una película: presente, frases cortas y tensión creciente.
-A mitad, haz una pregunta al espectador. Guarda la clave para el final.
+Estructura de suspense:
+1. Gancho: una contradicción imposible pero cierta. Nada de presentaciones ni fechas.
+2. Cada 3 o 4 frases abre una incógnita nueva antes de cerrar la anterior.
+3. Alterna frases muy cortas. Usa "pero" y "hasta que" para girar la historia.
+4. A mitad, una pregunta directa al espectador que le obligue a elegir una teoría.
+5. La penúltima frase es el dato más perturbador; la última deja una duda que sigue abierta de verdad.
+No prometas nada que el texto no cumpla.
+En 3 frases clave pon un "rotulo" de 1 a 3 palabras en mayúsculas; en el resto, vacío.
 
+En "personas" indica quién se ve en esa frase: casi todas deben tener "protagonista" o "varias".
 Para cada frase elige el lugar 3D que mejor la ilustre, solo de esta lista: {", ".join(LUGARES)}.
 No cambies de lugar en cada frase: repítelo mientras la historia siga allí.
 Devuelve solo JSON:
 {{"frases": [{{"texto": "máximo 14 palabras", "lugar": "uno de la lista",
-"clima": "uno de {CLIMAS} o vacío"}}], "real": true,
+"clima": "uno de {CLIMAS} o vacío",
+"personas": "ninguna, protagonista o varias", "rotulo": ""}}], "real": true,
 "descripcion": "intrigante, sin desvelar el final, con hashtags"}}
 
 TEXTO:
@@ -108,17 +106,22 @@ def guion(texto, numero):
 
 def escribir(g, numero, estilo):
     escenas, lugar = [], "bosque"
-    for i, f in enumerate(g["frases"]):
+    for f in g["frases"]:
         if f.get("lugar") in LUGARES:
             lugar = f["lugar"]
-        amb = {"nombre": lugar, "hora": "noche", "publico": "vacio"}
+        quien = f.get("personas")
+        amb = {"nombre": lugar, "hora": "noche", "publico": "normal" if quien == "varias" else "vacio"}
         if f.get("clima") in CLIMAS:
             amb["clima"] = f["clima"]
-        planos = PLANOS.get(lugar, PAISAJE)
-        escena = {"say": f["texto"], "ambiente": amb, "plano": planos[i % len(planos)]}
+        if quien in ("protagonista", "varias"):
+            amb["persona"] = True
+        plano = "persona" if quien == "protagonista" else "general"
+        escena = {"say": f["texto"], "ambiente": amb, "plano": plano}
+        if f.get("rotulo"):
+            escena["rotulo"] = f["rotulo"]
         escenas.append(escena)
-    escenas.append({"say": f"Expediente {numero}. ¿Tú qué crees que pasó? Sigue abierto.",
-                    "ambiente": {"nombre": lugar, "hora": "noche", "publico": "vacio"}})
+    escenas.append({"type": "cta", "pide": "comenta", "palabra": "TEORIA",
+                    "say": f"Expediente {numero}, abierto. Comenta tu teoría."})
     video = {"estilo": estilo, "voice": "em_alex", "music": "ballad", "scenes": escenas}
     (CANAL / "guiones" / "expediente.mjs").write_text(
         "export default " + json.dumps(video, ensure_ascii=False, indent=2) + ";\n", "utf-8")
