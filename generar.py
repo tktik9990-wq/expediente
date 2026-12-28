@@ -8,10 +8,23 @@ socket.getaddrinfo = lambda *a, **k: [r for r in _old(*a, **k) if r[0] == socket
 MODELO = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 UA = {"User-Agent": "expediente-abierto/1.0"}
 CANAL, OUT = pathlib.Path(os.getenv("CANAL", "canal")), pathlib.Path("public")
-LUGARES = ["nevado", "montana", "bosque", "oceano", "isla", "playa", "desierto", "rio", "selva",
-           "ciudad", "calle", "barrio", "cueva", "mina", "biblioteca", "museo", "templo", "rancho",
-           "sala", "oficina-ejecutiva", "casa-abuela-pasillo", "casa-abuela-recamara", "casa-abuela-fachada"]
+LUGARES = ["nevado", "montana", "bosque", "linde", "campamento", "oceano", "isla", "playa", "desierto", "rio",
+           "selva", "volcan", "cueva", "mina", "ciudad", "ciudad-europa", "ciudad-latina", "calle", "barrio",
+           "carretera", "avion", "metro", "biblioteca", "museo", "templo", "teatro", "hospital", "laboratorio",
+           "oficina", "oficina-ejecutiva", "sala-juntas", "restaurante", "fabrica", "sala", "recamara", "escalera",
+           "pasillo-oscuro", "panteon", "casa-abandonada", "sotano", "puente-rio", "rancho"]
 CLIMAS = ["lluvia", "nieve", "tormenta", "niebla", "viento"]
+PERSONAJES = ["hombre-flaco", "hombre-bigoton", "hombre-barbon", "hombre-intelectual", "hombre-calvo",
+              "hombre-rubio", "mujer-rubia", "mujer-rizada", "mujer-pelirroja", "mujer-canosa", "mujer-ejecutiva"]
+ATUENDOS = ["traje", "abrigo", "vestido", "detective", "policia", "militar", "doctor", "enfermera", "cientifico",
+            "piloto", "astronauta", "pescador", "turista", "obrero", "bombero", "monje", "sacerdote",
+            "granjero", "buzo", "pijama", "rey", "reina", "mecanico", "maestro", "oficinista"]
+ACCIONES = ["correr", "caer", "levantar", "escribir", "revisar", "acechar", "susto", "temblar", "alumbrar",
+            "mirar-atras", "esconderse", "agacharse", "bailar", "comer", "empujar", "a-dormir", "silencio",
+            "cabeza-torcida", "encoger-hombros", "derrota"]
+EDADES = ["nino", "joven", "mayor", "anciano"]
+ILUMINACION = ["terror", "dramatica", "noir", "contraluz", "suave"]
+LUCES = ["linterna", "parpadeo", "relampago", "apagon", "emergencia"]
 
 
 def lineas(nombre):
@@ -54,13 +67,25 @@ Estructura de suspense:
 No prometas nada que el texto no cumpla.
 En 3 frases clave pon un "rotulo" de 1 a 3 palabras en mayúsculas; en el resto, vacío.
 
-En "personas" indica quién se ve en esa frase: casi todas deben tener "protagonista" o "varias".
+Casi todas las frases deben tener "quien". Usa "varias": true cuando haya un grupo.
 Para cada frase elige el lugar 3D que mejor la ilustre, solo de esta lista: {", ".join(LUGARES)}.
 No cambies de lugar en cada frase: repítelo mientras la historia siga allí.
+REPARTO: define una sola vez a las personas de la historia (máximo 4), con ropa acorde a su época y oficio.
+Cada escena debe mostrar lo que dice la frase: quién aparece, qué hace y dónde.
+personaje: {", ".join(PERSONAJES)}
+atuendo: {", ".join(ATUENDOS)}
+edad: vacío (adulto) o {", ".join(EDADES)}
+accion: vacío o {", ".join(ACCIONES)}
+iluminacion: {", ".join(ILUMINACION)}
+luz: vacío o {", ".join(LUCES)}
+No inventes acciones que el texto no respalde: si no está claro qué hizo, deja accion vacía.
+
 Devuelve solo JSON:
-{{"frases": [{{"texto": "máximo 14 palabras", "lugar": "uno de la lista",
-"clima": "uno de {CLIMAS} o vacío",
-"personas": "ninguna, protagonista o varias", "rotulo": ""}}], "real": true,
+{{"reparto": [{{"id": "a", "personaje": "", "atuendo": "", "edad": ""}}],
+"frases": [{{"texto": "", "lugar": "", "clima": "uno de {CLIMAS} o vacío", "quien": "id del reparto o vacío",
+"varias": false, "accion": "", "plano": "persona, rostro, terror-zoom o general", "sorpresa": false,
+"iluminacion": "", "luz": "", "rotulo": ""}}],
+"real": true,
 "descripcion": "intrigante, sin desvelar el final, con hashtags"}}
 
 TEXTO:
@@ -104,25 +129,52 @@ def guion(texto, numero):
     sys.exit("No se pudo generar el guion")
 
 
-def escribir(g, numero, estilo):
-    escenas, lugar = [], "bosque"
+def escribir(g, numero, estilo, extras=True):
+    reparto = {p.get("id"): p for p in g.get("reparto", []) if p.get("id")}
+    escenas, lugar, anterior = [], "bosque", None
     for f in g["frases"]:
         if f.get("lugar") in LUGARES:
             lugar = f["lugar"]
-        quien = f.get("personas")
-        amb = {"nombre": lugar, "hora": "noche", "publico": "normal" if quien == "varias" else "vacio"}
+        amb = {"nombre": lugar, "hora": "noche", "publico": "normal" if f.get("varias") else "vacio"}
         if f.get("clima") in CLIMAS:
             amb["clima"] = f["clima"]
-        if quien in ("protagonista", "varias"):
-            amb["persona"] = True
-        plano = "persona" if quien == "protagonista" else "general"
-        escena = {"say": f["texto"], "ambiente": amb, "plano": plano}
+        escena = {"say": f["texto"], "ambiente": amb}
+
+        quien = reparto.get(f.get("quien"))
+        if quien:
+            persona = {}
+            if quien.get("personaje") in PERSONAJES:
+                persona["personaje"] = quien["personaje"]
+            if extras and quien.get("atuendo") in ATUENDOS:
+                persona["atuendo"] = quien["atuendo"]
+            if extras and f.get("accion") in ACCIONES:
+                persona["accion"] = f["accion"]
+            amb["persona"] = persona or True
+            escena["plano"] = f["plano"] if f.get("plano") in ("persona", "rostro", "terror-zoom") else "persona"
+            if extras and quien.get("edad") in EDADES:
+                escena["etapa"] = {"edad": quien["edad"]}
+            if extras and f.get("sorpresa"):
+                escena["expresion"] = "sorpresa"
+                escena["plano"] = "rostro"
+        else:
+            escena["plano"] = "general"
+
+        if extras:
+            escena["iluminacion"] = f["iluminacion"] if f.get("iluminacion") in ILUMINACION else "terror"
+            if f.get("luz") in LUCES:
+                escena["luz"] = f["luz"]
+            if anterior and anterior != lugar:
+                escena["transicion"] = "fundido"
         if f.get("rotulo"):
             escena["rotulo"] = f["rotulo"]
+            escena["rotuloEstilo"] = "expediente"
+        anterior = lugar
         escenas.append(escena)
+
     escenas.append({"type": "cta", "pide": "comenta", "palabra": "TEORIA",
                     "say": f"Expediente {numero}, abierto. Comenta tu teoría."})
-    video = {"estilo": estilo, "voice": "em_alex", "music": "ballad", "scenes": escenas}
+    video = {"estilo": estilo, "fps": 30, "voice": "em_alex", "music": "ballad",
+             "subtitulos": {"tipo": "terror"}, "scenes": escenas}
     (CANAL / "guiones" / "expediente.mjs").write_text(
         "export default " + json.dumps(video, ensure_ascii=False, indent=2) + ";\n", "utf-8")
 
@@ -142,12 +194,13 @@ def main():
         print("No es un suceso real, lo salto:", tema)
         pathlib.Path("usados.txt").write_text("\n".join(lineas("usados.txt") + [tema]) + "\n", "utf-8")
 
-    escribir(g, numero, "terror")
-    if not renderizar():
-        print("Falló con el estilo terror, pruebo con historia")
-        escribir(g, numero, "historia")
-        if not renderizar():
-            sys.exit("Morfeo no pudo renderizar: mira el error de arriba")
+    for estilo, extras in (("terror", True), ("historia", True), ("terror", False)):
+        escribir(g, numero, estilo, extras)
+        if renderizar():
+            break
+        print(f"Falló ({estilo}, extras={extras}): copia el error de arriba")
+    else:
+        sys.exit("Morfeo no pudo renderizar")
 
     videos = sorted((CANAL / "salida").glob("*.mp4"), key=lambda p: p.stat().st_mtime)
     if not videos:
