@@ -150,7 +150,7 @@ def main():
     if not videos:
         sys.exit("No hay ningún mp4 en canal/salida")
     OUT.mkdir(exist_ok=True)
-    nombre = f"{datetime.date.today()}.mp4"
+    nombre = f"{datetime.datetime.now():%Y-%m-%d-%H%M}.mp4"
     shutil.copy(videos[-1], OUT / nombre)
     meta = {"tema": tema, "archivo": nombre, "descripcion": g["descripcion"]}
     pathlib.Path("meta.json").write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
