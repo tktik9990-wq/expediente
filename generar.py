@@ -25,6 +25,8 @@ ACCIONES = ["correr", "caer", "levantar", "escribir", "revisar", "acechar", "sus
 EDADES = ["nino", "joven", "mayor", "anciano"]
 ILUMINACION = ["terror", "dramatica", "noir", "contraluz", "suave"]
 LUCES = ["linterna", "parpadeo", "relampago", "apagon", "emergencia"]
+EXPRESIONES = ["miedo", "sorpresa", "sospecha", "triste", "serio", "pensativo", "cansado", "enojado", "alivio"]
+VOZ = {"proveedor": "edge", "voz": "es-ES-AlvaroNeural", "velocidad": "+0%"}
 
 
 def lineas(nombre):
@@ -78,11 +80,13 @@ edad: vacío (adulto) o {", ".join(EDADES)}
 accion: vacío o {", ".join(ACCIONES)}
 iluminacion: {", ".join(ILUMINACION)}
 luz: vacío o {", ".join(LUCES)}
+expresion (ponla en casi todas las escenas con persona, y que vaya cambiando): {", ".join(EXPRESIONES)}
+Escribe para ser dicho en voz alta: comas y puntos suspensivos donde haya pausa.
 No inventes acciones que el texto no respalde: si no está claro qué hizo, deja accion vacía.
 
 Devuelve solo JSON:
 {{"reparto": [{{"id": "a", "personaje": "", "atuendo": "", "edad": ""}}],
-"frases": [{{"texto": "", "lugar": "", "clima": "uno de {CLIMAS} o vacío", "quien": "id del reparto o vacío",
+"frases": [{{"texto": "", "en": "traducción natural al inglés", "expresion": "", "lugar": "", "clima": "uno de {CLIMAS} o vacío", "quien": "id del reparto o vacío",
 "varias": false, "accion": "", "plano": "persona, rostro, terror-zoom o general", "sorpresa": false,
 "iluminacion": "", "luz": "", "rotulo": ""}}],
 "real": true,
@@ -95,7 +99,7 @@ TEXTO:
         return g
     revision = gemini(f"""Comprueba este guion frase a frase contra el TEXTO.
 Corrige o elimina todo dato que el TEXTO no respalde o que exagere. Una teoría debe sonar a teoría.
-No añadas datos nuevos. Conserva el formato JSON y el resto de campos.
+No añadas datos nuevos. Si cambias "texto", actualiza "en". Conserva el formato JSON y el resto de campos.
 
 GUION:
 {json.dumps(g, ensure_ascii=False)}
@@ -153,8 +157,9 @@ def escribir(g, numero, estilo, extras=True):
             escena["plano"] = f["plano"] if f.get("plano") in ("persona", "rostro", "terror-zoom") else "persona"
             if extras and quien.get("edad") in EDADES:
                 escena["etapa"] = {"edad": quien["edad"]}
+            if extras and f.get("expresion") in EXPRESIONES:
+                escena["expresion"] = f["expresion"]
             if extras and f.get("sorpresa"):
-                escena["expresion"] = "sorpresa"
                 escena["plano"] = "rostro"
         else:
             escena["plano"] = "general"
@@ -168,13 +173,19 @@ def escribir(g, numero, estilo, extras=True):
         if f.get("rotulo"):
             escena["rotulo"] = f["rotulo"]
             escena["rotuloEstilo"] = "expediente"
+        if f.get("en"):
+            escena["capas"] = [{"tipo": "texto", "texto": f["en"], "x": 540, "y": 1480, "tam": 34,
+                                "color": "#D1D5DB", "contorno": 5, "maxAncho": 860, "maxLineas": 2,
+                                "mayusculas": False, "entrada": "ninguna"}]
         anterior = lugar
         escenas.append(escena)
 
     escenas.append({"type": "cta", "pide": "comenta", "palabra": "TEORIA",
                     "say": f"Expediente {numero}, abierto. Comenta tu teoría."})
-    video = {"estilo": estilo, "fps": 30, "voice": "em_alex", "music": "ballad",
-             "subtitulos": {"tipo": "terror"}, "scenes": escenas}
+    video = {"estilo": estilo, "fps": 30, "voice": VOZ, "music": "terror",
+             "subtitulos": {"tipo": "terror", "y": 1300}, "scenes": escenas}
+    if extras:
+        video["nivel"] = "cine"
     (CANAL / "guiones" / "expediente.mjs").write_text(
         "export default " + json.dumps(video, ensure_ascii=False, indent=2) + ";\n", "utf-8")
 
