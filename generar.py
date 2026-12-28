@@ -125,7 +125,7 @@ def escribir(g, numero, estilo):
 
 
 def renderizar():
-    return subprocess.run(["npx", "morfeo", "render", "expediente"], cwd=CANAL).returncode == 0
+    return subprocess.run([shutil.which("npx"), "morfeo", "render", "expediente"], cwd=CANAL).returncode == 0
 
 
 def main():
