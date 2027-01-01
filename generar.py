@@ -183,6 +183,7 @@ def escribir(g, numero, estilo, extras=True):
     escenas.append({"type": "cta", "pide": "comenta", "palabra": "TEORIA",
                     "say": f"Expediente {numero}, abierto. Comenta tu teoría."})
     video = {"estilo": estilo, "fps": 30, "voice": VOZ, "music": "terror",
+             "ambiente": "auto",
              "subtitulos": {"tipo": "terror", "y": 1300}, "scenes": escenas}
     if extras:
         video["nivel"] = "cine"
